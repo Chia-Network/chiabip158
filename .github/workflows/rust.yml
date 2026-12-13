@@ -71,6 +71,38 @@ jobs:
         if: matrix.os.name == 'Ubuntu' && matrix.arch.name == 'ARM'
         run: sudo apt-get install -y clang
 
+      - name: Install LLVM 22 on Windows
+        if: matrix.os.name == 'Windows'
+        # The MSVC STL on the Windows runner image requires Clang 22 or newer,
+        # but the image ships LLVM 20, so bindgen's libclang must come from a
+        # newer LLVM release.
+        working-directory: ${{ runner.temp }}
+        shell: pwsh
+        env:
+          LLVM_VERSION: 22.1.8
+          LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP "LLVM-$env:LLVM_VERSION-win64.exe"
+          $llvmRoot = Join-Path $env:RUNNER_TEMP 'llvm'
+          $llvmBin = Join-Path $llvmRoot 'bin'
+          Invoke-WebRequest -Uri "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe" -OutFile $installer
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $installer).Hash.ToLowerInvariant()
+          if ($hash -ne $env:LLVM_SHA256) {
+            throw "LLVM installer checksum mismatch: $hash"
+          }
+          # The NSIS installer requires /D to be the last argument, unquoted.
+          $proc = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$llvmRoot" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "LLVM installer failed with exit code $($proc.ExitCode)"
+          }
+          if (-not (Test-Path (Join-Path $llvmBin 'libclang.dll'))) {
+            throw "libclang.dll not found in $llvmBin"
+          }
+          & (Join-Path $llvmBin 'clang.exe') --version
+          "LIBCLANG_PATH=$llvmBin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $llvmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
