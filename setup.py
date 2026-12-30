@@ -124,7 +124,7 @@ setup(
     license="Apache License",
     packages=["chiabip158"],
     package_data={"chiabip158": ["__init__.pyi", "py.typed"]},
-    python_requires=">=3.9",
+    python_requires=">=3.10",
     long_description=open("README.md").read(),
     long_description_content_type="text/markdown",
     setup_requires=["pybind11>=3.1.0"],
